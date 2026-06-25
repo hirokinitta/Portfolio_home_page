@@ -1,0 +1,359 @@
+openapi: '3.1.0'
+
+info:
+  title: Portfolio API
+  description: |
+    クリエイターポートフォリオサイトの公開 API。
+    ブログ記事・実績の取得、問い合わせ送信に対応。
+  version: '1.0.0'
+  contact:
+    name: Portfolio Admin
+    url: https://yourdomain.com
+
+servers:
+  - url: https://api.yourdomain.com
+    description: Production
+  - url: http://localhost:8000
+    description: Local development
+
+tags:
+  - name: articles
+    description: ブログ記事
+  - name: tags
+    description: タグ
+  - name: works
+    description: 制作実績
+  - name: contact
+    description: お問い合わせ
+
+paths:
+  /api/articles:
+    get:
+      tags: [articles]
+      summary: 公開記事一覧
+      operationId: listArticles
+      parameters:
+        - in: query
+          name: tag
+          schema:
+            type: string
+          description: タグのスラッグで絞り込み
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - in: query
+          name: per_page
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 12
+      responses:
+        '200':
+          description: 記事一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, pagination]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ArticleSummary'
+                  pagination:
+                    $ref: '#/components/schemas/Pagination'
+
+  /api/articles/{slug}:
+    get:
+      tags: [articles]
+      summary: 記事詳細
+      operationId: getArticle
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 記事詳細
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ArticleDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/tags:
+    get:
+      tags: [tags]
+      summary: タグ一覧（記事数付き）
+      operationId: listTags
+      responses:
+        '200':
+          description: タグ一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Tag'
+
+  /api/works:
+    get:
+      tags: [works]
+      summary: 実績一覧
+      operationId: listWorks
+      responses:
+        '200':
+          description: 実績一覧
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/WorkSummary'
+
+  /api/works/{slug}:
+    get:
+      tags: [works]
+      summary: 実績詳細
+      operationId: getWork
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: 実績詳細
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/contact:
+    post:
+      tags: [contact]
+      summary: お問い合わせ送信
+      operationId: createContact
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactRequest'
+      responses:
+        '201':
+          description: 送信成功
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                    example: true
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+components:
+  schemas:
+    ArticleSummary:
+      type: object
+      required: [id, title, slug, excerpt, tags, published_at]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+          maxLength: 160
+        slug:
+          type: string
+        excerpt:
+          type: string
+          maxLength: 300
+        tags:
+          type: array
+          items:
+            $ref: '#/components/schemas/TagRef'
+        category:
+          $ref: '#/components/schemas/CategoryRef'
+          nullable: true
+        published_at:
+          type: string
+          format: date-time
+
+    ArticleDetail:
+      allOf:
+        - $ref: '#/components/schemas/ArticleSummary'
+        - type: object
+          required: [body, og_theme, related]
+          properties:
+            body:
+              type: string
+              description: Markdown/HTML 本文
+            og_theme:
+              type: string
+              enum: [light, dark]
+            related:
+              type: array
+              maxItems: 3
+              items:
+                $ref: '#/components/schemas/ArticleSummary'
+
+    WorkSummary:
+      type: object
+      required: [id, title, slug, description]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        slug:
+          type: string
+        description:
+          type: string
+        role:
+          type: string
+          nullable: true
+        tech_stack:
+          type: array
+          items:
+            type: string
+        period_from:
+          type: string
+          format: date
+          nullable: true
+        period_to:
+          type: string
+          format: date
+          nullable: true
+        cover_image_url:
+          type: string
+          format: uri
+          nullable: true
+
+    WorkDetail:
+      $ref: '#/components/schemas/WorkSummary'
+
+    Tag:
+      type: object
+      required: [id, name, slug]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+        articles_count:
+          type: integer
+
+    TagRef:
+      type: object
+      required: [name, slug]
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+
+    CategoryRef:
+      type: object
+      required: [name, slug]
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+
+    ContactRequest:
+      type: object
+      required: [name, email, message]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          example: 山田 太郎
+        email:
+          type: string
+          format: email
+          example: taro@example.com
+        message:
+          type: string
+          minLength: 10
+          maxLength: 5000
+        recaptcha_token:
+          type: string
+          description: reCAPTCHA v3 トークン（Sprint 2 で必須化）
+        website:
+          type: string
+          description: ハニーポット（ボットが埋める・人間は空のまま）
+
+    Pagination:
+      type: object
+      required: [total, per_page, current_page, last_page]
+      properties:
+        total:
+          type: integer
+        per_page:
+          type: integer
+        current_page:
+          type: integer
+        last_page:
+          type: integer
+
+  responses:
+    NotFound:
+      description: リソースが見つかりません
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+                example: Not Found
+
+    ValidationError:
+      description: バリデーションエラー
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+              errors:
+                type: object
+                additionalProperties:
+                  type: array
+                  items:
+                    type: string
+
+    TooManyRequests:
+      description: レート制限超過
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+                example: Too Many Requests
